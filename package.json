@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test src/**/*.test.ts",
     "test:pocket-native": "node scripts/test-pocket-native.cjs",
-    "sync:pocket-native": "node scripts/sync-pocket-native.cjs"
+    "sync:pocket-native": "node scripts/sync-pocket-native.cjs",
+    "pull:pocket-runs": "adb pull /sdcard/Android/data/com.example.mentraautocapture/files/pocket-runs .",
+    "summarize:pocket-run": "node --import tsx scripts/summarize-pocket-run.ts"
   },
   "dependencies": {
     "@mentra/bluetooth-sdk": "0.1.21-beta.5",

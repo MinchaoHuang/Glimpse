@@ -27,8 +27,9 @@ class PocketCaptureService : Service() {
         const val STOP = "pocket.stop"
         const val TOGGLE = "pocket.toggle"
         const val ENABLE = "pocket.enable"
-        const val LIMIT_MS = 30 * 60_000L
-        const val CAPTURE_INTERVAL_MS = 10_000L
+        const val CAPTURE_INTERVAL_MS = 30_000L
+        /** Extra wake-lock time past each limit, so the limit check itself always gets to run. */
+        const val WAKE_MARGIN_MS = 2 * 60_000L
         fun prefs(context: Context) = context.getSharedPreferences("pocket-capture", MODE_PRIVATE)
         fun snapshot(context: Context): JSONObject = instance?.state() ?: JSONObject()
             .put("active", false).put("phase", if (PocketCaptureModule.foreground) "foreground" else if (prefs(context).getBoolean("unsafe", false)) "faulted" else "off")
@@ -43,6 +44,7 @@ class PocketCaptureService : Service() {
     private var loop: Job? = null
     private var setup: Job? = null
     private var shuttingDown = false
+    private var firstFault: String? = null
     private var restoreGallery = true
     private var message = "Preparing pocket mode"
     @Volatile private var saved = 0
@@ -54,7 +56,8 @@ class PocketCaptureService : Service() {
     private var pendingId: String? = null
     private var receivedFile: File? = null
     private var upload: CompletableDeferred<Pair<File, Long>>? = null
-    private var armedAt = 0L
+    /** When pocket mode last became idle (enabled, or a capture run ended); drives the idle exit. */
+    private var idleSince = 0L
     private var pendingSession = ""
     private var pendingRequested = 0L
     private var notificationMessage = "Preparing pocket mode"
@@ -106,7 +109,7 @@ class PocketCaptureService : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTICE, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         else startForeground(NOTICE, notification())
         policy.phase = PocketPolicy.Phase.PREPARING
-        armedAt = SystemClock.elapsedRealtime()
+        idleSince = SystemClock.elapsedRealtime()
         setup = scope.launch {
             try {
                 check(!prefs(this@PocketCaptureService).getBoolean("unsafe", false)) { "Restart the glasses and reset the pocket fault first" }
@@ -120,8 +123,9 @@ class PocketCaptureService : Service() {
                     .putBoolean("gallery_original", restoreGallery).putBoolean("gallery_restore_pending", true)
                     .putString("message", "Pocket mode was interrupted. Restart glasses before resetting.").commit()
                 wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mentra:Pocket").apply {
-                    setReferenceCounted(false); acquire(2 * 60 * 60_000L + 120_000)
+                    setReferenceCounted(false)
                 }
+                holdWake(PocketPolicy.IDLE_LIMIT_MS)
                 withTimeout(20_000) { sdk.setGalleryModeEnabled(false) }
                 check(!shuttingDown)
                 @Suppress("DEPRECATION")
@@ -136,7 +140,7 @@ class PocketCaptureService : Service() {
                 scope.launch {
                     while (!shuttingDown) {
                         delay(2000)
-                        if (SystemClock.elapsedRealtime() - armedAt > 2 * 60 * 60_000L) {
+                        if (PocketPolicy.idleExpired(policy.phase, idleSince, SystemClock.elapsedRealtime())) {
                             report("Pocket mode expired. Enable it again in the app", "口袋模式已到期，请在应用中重新启用"); feedback(false); shutdown()
                         }
                     }
@@ -171,20 +175,27 @@ class PocketCaptureService : Service() {
             } catch (error: Exception) { upload!!.completeExceptionally(error) }
         }
     }
+    private fun glassesBattery() = (sdk.getGlasses() as? GlassesRuntimeState.Connected)?.battery
+    /** The lock is not reference-counted, so each call replaces the previous timeout. */
+    private fun holdWake(ms: Long) { wake?.acquire(ms + WAKE_MARGIN_MS) }
     private fun beginCapture() {
         if (loop?.isActive == true || shuttingDown) return
         saved = 0
         prefs(this).edit().putInt("saved", 0).apply()
         val session = "pocket-session-${UUID.randomUUID()}"
         val began = SystemClock.elapsedRealtime()
+        holdWake(PocketPolicy.RUN_LIMIT_MS)
+        val runLog = PocketRunLog.open(this, session)
+        runLog?.write("start", glassesBattery(), JSONObject().put("session", session).put("transfer", transfer)
+            .put("intervalMs", CAPTURE_INTERVAL_MS).put("runLimitMs", PocketPolicy.RUN_LIMIT_MS))
         feedback(true); report("Capturing. Short press to stop", "采集中，短按停止")
         loop = scope.launch {
             var limitReached = false
             try {
                 while (policy.phase == PocketPolicy.Phase.CAPTURING && !shuttingDown) {
-                    if (SystemClock.elapsedRealtime() - began >= LIMIT_MS) {
+                    if (PocketPolicy.runLimitReached(began, SystemClock.elapsedRealtime())) {
                         limitReached = true
-                        report("30-minute limit reached. Capture stopped", "已达到 30 分钟上限，采集停止"); break
+                        report("12-hour limit reached. Capture stopped", "已达到 12 小时上限，采集停止"); break
                     }
                     check(sdk.getGlasses().ready) { "Glasses are not ready" }
                     check(withContext(Dispatchers.IO) { inbox.capacity() }) { "Pocket storage limit reached. Process saved photos first." }
@@ -198,11 +209,13 @@ class PocketCaptureService : Service() {
                     val url = "http://$address:${server!!.activePort}/upload"
                     LocalPhotoReceiverRegistry.register(url)
                     try {
-                        withTimeout(45_000) {
+                        val (photo, received) = withTimeout(45_000) {
                             sdk.requestPhoto(PhotoRequest(requestId = id, size = PhotoSize.MEDIUM,
                                 webhookUrl = url, compress = PhotoCompression.MEDIUM, save = false, sound = false, transferMethod = method))
                             waiter.await()
                         }
+                        runLog?.write("photo", glassesBattery(), JSONObject().put("requestId", id).put("requestedAt", requested)
+                            .put("receivedAt", received).put("bytes", photo.length()).put("method", method).put("saved", saved))
                         report(if (policy.phase == PocketPolicy.Phase.STOPPING) "Finishing the current photo" else "Capturing. Short press to stop",
                             if (policy.phase == PocketPolicy.Phase.STOPPING) "正在保存最后一张照片" else "采集中，短按停止")
                     } finally {
@@ -212,13 +225,26 @@ class PocketCaptureService : Service() {
                 }
                 if (!shuttingDown) {
                     policy.phase = PocketPolicy.Phase.ARMED; feedback(false)
-                    if (limitReached) report("30-minute limit reached. Capture stopped", "已达到 30 分钟上限，采集停止")
+                    idleSince = SystemClock.elapsedRealtime(); holdWake(PocketPolicy.IDLE_LIMIT_MS)
+                    if (limitReached) report("12-hour limit reached. Capture stopped", "已达到 12 小时上限，采集停止")
                     else report("Stopped. Short press to start again", "已停止，短按可再次开始")
                 }
             } catch (error: Exception) { fault(error); shutdown() }
+            finally {
+                val reason = when {
+                    limitReached -> "run limit"
+                    firstFault != null -> "fault: $firstFault"
+                    shuttingDown -> "pocket mode exited"
+                    else -> "stopped by user"
+                }
+                runLog?.write("end", glassesBattery(), JSONObject().put("reason", reason)
+                    .put("durationMs", SystemClock.elapsedRealtime() - began).put("photos", saved))
+            }
         }
     }
     private fun fault(error: Exception) {
+        // A disconnect is often followed by a timeout from the pending request; keep the original cause.
+        if (firstFault == null) firstFault = error.message ?: error::class.java.simpleName
         policy.phase = PocketPolicy.Phase.FAULTED
         message = "Pocket capture stopped: ${error.message}. Restart glasses before resetting."
         notificationMessage = if (language == "zh") "口袋采集已停止：${error.message}。重启眼镜后再重置故障。" else message

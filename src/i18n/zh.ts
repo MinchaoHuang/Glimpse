@@ -60,7 +60,7 @@ export const zhMessages: Record<string, string> = {
   "Connect glasses to Wi-Fi": "让眼镜连接 Wi-Fi",
   "Wi-Fi setup failed": "Wi-Fi 配置失败",
   "2 · Auto capture": "2 · 自动采集",
-  "10 s target": "10 秒（尽力而为）",
+  "30 s target": "30 秒（尽力而为）",
   "Received": "已收到",
   "Kept": "已保留",
   "Discarded": "已丢弃",
@@ -74,7 +74,7 @@ export const zhMessages: Record<string, string> = {
   "Location permission denied": "未获得定位权限",
   "Photos can still be captured without location data.": "照片仍可采集，定位将标为缺失。",
   "Location error": "定位失败",
-  "Keep this app open and the screen unlocked. Descriptions run separately; VLM filtering adds time to each capture. Target: 10 s. Last cycle: {0} s.": "当前仅前台采集，锁屏或切换应用会停止。描述任务独立排队；启用 VLM 二次筛选仍会等待推理。10 秒是目标间隔。最近一轮 {0} 秒。",
+  "Keep this app open and the screen unlocked. Descriptions run separately; VLM filtering adds time to each capture. Target: 30 s. Last cycle: {0} s.": "当前仅前台采集，锁屏或切换应用会停止。描述任务独立排队；启用 VLM 二次筛选仍会等待推理。30 秒是目标间隔。最近一轮 {0} 秒。",
   "3 · Scene descriptions": "3 · 结构化描述",
   "Enabled": "已启用",
   "Visual filter only": "视觉筛选",
@@ -317,7 +317,7 @@ export const zhMessages: Record<string, string> = {
   "Restart glasses first": "请先重启眼镜",
   "Glasses restarted": "眼镜已重启",
   "Power off and restart the glasses before resetting. This prevents overlap with an unfinished camera request.": "请先关闭并重启眼镜，再重置故障，避免与未结束的相机请求重叠。",
-  "Pilot limit: 30 minutes per run; 2,000 raw photos or 1 GB pending storage. Stops below 512 MB free. GPS and model inference are off in pocket mode. Exit pocket mode before processing photos. Force-closing the app or losing the glasses connection ends pocket mode.": "试用限制：每次最多 30 分钟；待处理原图最多 2,000 张或 1 GB，空闲空间低于 512 MB 时停止。口袋模式不记录 GPS、不运行模型；退出后再处理照片。强制关闭应用或眼镜断连会结束口袋模式。",
+  "Pilot limit: 12 hours per run; 2,000 raw photos or 1 GB pending storage. Stops below 512 MB free. GPS and model inference are off in pocket mode. Exit pocket mode before processing photos. Force-closing the app or losing the glasses connection ends pocket mode.": "试用限制：每次最多 12 小时；待处理原图最多 2,000 张或 1 GB，空闲空间低于 512 MB 时停止。口袋模式不记录 GPS、不运行模型；退出后再处理照片。强制关闭应用或眼镜断连会结束口袋模式。",
   "Allow notifications to use pocket mode": "请允许通知以使用口袋模式",
   "Open the app before enabling pocket mode": "请先打开应用再启用口袋模式",
   "Processing pocket photos {0}/{1}": "正在处理后台照片 {0}/{1}",
@@ -329,7 +329,7 @@ export const zhMessages: Record<string, string> = {
   "Capturing. Short press to stop": "采集中，短按停止",
   "Finishing the current photo": "正在保存最后一张照片",
   "Stopped. Short press to start again": "已停止，短按可再次开始",
-  "30-minute limit reached. Capture stopped": "已达到 30 分钟上限，采集停止",
+  "12-hour limit reached. Capture stopped": "已达到 12 小时上限，采集停止",
   "Pocket mode expired. Enable it again in the app": "口袋模式已到期，请在应用中重新启用",
   "Pocket capture stopped: {0}. Restart glasses before resetting.": "口袋采集已停止：{0}。重启眼镜后再重置故障。",
   "Previous capture was interrupted. Restart glasses before resetting.": "上次采集被中断，请重启眼镜后再重置故障。",
@@ -351,5 +351,5 @@ export const zhMessages: Record<string, string> = {
   "Exit pocket mode or reset the capture fault before starting": "请退出口袋模式或重置采集故障后再开始",
   "Exit pocket mode before processing photos": "请先退出口袋模式，再处理照片",
   "Pocket capture is busy": "口袋采集正忙，请稍候",
-  "Pocket mode automatically exits after 2 hours.": "口袋模式启用 2 小时后会自动退出。"
+  "Pocket mode exits after 2 hours without capturing.": "口袋模式连续 2 小时没有采集会自动退出。"
 };

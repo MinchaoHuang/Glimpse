@@ -30,6 +30,17 @@ public class PocketPolicyTest {
     check(!PocketPolicy.hasCapacity(2000, 1, 1024L*1024*1024));
     check(!PocketPolicy.hasCapacity(1, 1024L*1024*1024, 1024L*1024*1024));
     check(!PocketPolicy.hasCapacity(1, 1, 512L*1024*1024-1));
+    // A run is no longer capped at the old 30-minute pilot limit.
+    check(!PocketPolicy.runLimitReached(0, 30L * 60_000));
+    check(!PocketPolicy.runLimitReached(0, PocketPolicy.RUN_LIMIT_MS - 1));
+    check(PocketPolicy.runLimitReached(0, PocketPolicy.RUN_LIMIT_MS));
+    // The idle exit never ends a capture in progress, however long it runs.
+    long idle = PocketPolicy.IDLE_LIMIT_MS;
+    check(!PocketPolicy.idleExpired(PocketPolicy.Phase.CAPTURING, 0, 10 * idle));
+    check(!PocketPolicy.idleExpired(PocketPolicy.Phase.STOPPING, 0, 10 * idle));
+    check(!PocketPolicy.idleExpired(PocketPolicy.Phase.ARMED, 0, idle));
+    check(PocketPolicy.idleExpired(PocketPolicy.Phase.ARMED, 0, idle + 1));
+    check(PocketPolicy.idleExpired(PocketPolicy.Phase.BINDING, 0, idle + 1));
     System.out.println("PocketPolicy: " + assertions + " assertions passed");
   }
 }

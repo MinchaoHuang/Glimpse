@@ -17,6 +17,7 @@ node_modules/
 
 # Local device data, logs and machine-specific settings.
 /.device-backups/
+/pocket-runs/
 *.log
 .DS_Store
 /.claude/

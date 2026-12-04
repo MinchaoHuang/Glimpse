@@ -31,13 +31,7 @@ import {importPocketPhotos} from './src/core/pocketImport';
 import {KeyframePipeline} from './src/services/keyframePipeline';
 import {analyzeFrame} from './src/services/frameAnalyzer';
 import {deleteSelectedFrames} from './src/core/deleteSelectedFrames';
-
-const PIPELINE_OPTIONS = {
-  maxGapMs: 30_000,
-  minimumSharpness: 0.002,
-  noveltyThreshold: 0.18,
-  useVlmGate: false,
-};
+import {CAPTURE_INTERVAL_MS, PIPELINE_OPTIONS} from './src/core/captureConfig';
 
 export default function AppRoot() {
   return <LanguageProvider><App /></LanguageProvider>;
@@ -92,7 +86,7 @@ function App() {
   const journalCancelled = useRef(false);
   const capture = useAutoCapture({
     connected,
-    intervalMs: 10_000,
+    intervalMs: CAPTURE_INTERVAL_MS,
     pipelineOptions: {...PIPELINE_OPTIONS, useVlmGate},
     modelBusy: !modelSelectionReady || vlmBusy || wifiBusy || dataBusy,
     gpsEnabled, autoDescribe,
@@ -393,7 +387,7 @@ function App() {
           </Card>
 
           {mentra.error ? <Text style={styles.note}>{String(mentra.error)}</Text> : null}
-          <Card title="2 · Auto capture" badge="10 s target">
+          <Card title="2 · Auto capture" badge="30 s target">
             <Text style={styles.body}>{capture.status}</Text>
             <View style={styles.statsRow}>
               <Stat label="Received" value={capture.stats.captured} />
@@ -422,7 +416,7 @@ function App() {
               }} />
             </View>
             <Text style={styles.note}>
-              Keep this app open and the screen unlocked. Descriptions run separately; VLM filtering adds time to each capture. Target: 10 s. Last cycle: {(capture.stats.lastCycleMs / 1000).toFixed(1)} s.
+              Keep this app open and the screen unlocked. Descriptions run separately; VLM filtering adds time to each capture. Target: 30 s. Last cycle: {(capture.stats.lastCycleMs / 1000).toFixed(1)} s.
             </Text>
           </Card>
 
@@ -445,8 +439,8 @@ function App() {
               onPress={() => alert('Restart glasses first', 'Power off and restart the glasses before resetting. This prevents overlap with an unfinished camera request.', [
                 {text: 'Cancel', style: 'cancel'}, {text: 'Glasses restarted', onPress: () => void pocketNative?.resetFault().then(pocket.refresh).catch((error) => alert('Pocket capture', formatError(error)))},
               ])} /> : null}
-            <Text style={styles.note}>Pilot limit: 30 minutes per run; 2,000 raw photos or 1 GB pending storage. Stops below 512 MB free. GPS and model inference are off in pocket mode. Exit pocket mode before processing photos. Force-closing the app or losing the glasses connection ends pocket mode.</Text>
-            <Text style={styles.note}>Pocket mode automatically exits after 2 hours.</Text>
+            <Text style={styles.note}>Pilot limit: 12 hours per run; 2,000 raw photos or 1 GB pending storage. Stops below 512 MB free. GPS and model inference are off in pocket mode. Exit pocket mode before processing photos. Force-closing the app or losing the glasses connection ends pocket mode.</Text>
+            <Text style={styles.note}>Pocket mode exits after 2 hours without capturing.</Text>
           </Card> : null}
 
           <Card title="3 · Scene descriptions" badge={vlmRef.current.loaded ? 'Enabled' : 'Visual filter only'}>

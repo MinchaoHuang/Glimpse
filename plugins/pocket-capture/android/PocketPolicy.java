@@ -3,6 +3,14 @@ package com.example.mentraautocapture.pocket;
 /** Pure policy shared by native service and JVM regression tests. */
 public final class PocketPolicy {
   public enum Phase { OFF, PREPARING, BINDING, ARMED, CAPTURING, STOPPING, FAULTED }
+  /** Safety cap on one continuous capture run, long enough that endurance tests end on their own (battery, heat, disconnect). */
+  public static final long RUN_LIMIT_MS = 12L * 60 * 60_000;
+  /** Pocket mode exits after this long enabled without capturing. Time spent capturing never counts. */
+  public static final long IDLE_LIMIT_MS = 2L * 60 * 60_000;
+  public static boolean runLimitReached(long began, long now) { return now - began >= RUN_LIMIT_MS; }
+  public static boolean idleExpired(Phase phase, long idleSince, long now) {
+    return (phase == Phase.BINDING || phase == Phase.ARMED) && now - idleSince > IDLE_LIMIT_MS;
+  }
   public Phase phase = Phase.OFF;
   public String button = "";
   private long lastPress = -2000;
