@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {summarizePocketRun} from './pocketRunSummary';
+import {formatPocketRunSummary, summarizePocketRun} from './pocketRunSummary';
 import {runEndReason, runLogLine, runLogName} from './pocketRunLog';
 
 test('iOS run logs use the Android file name and are read by the shared summary', () => {
@@ -23,6 +23,25 @@ test('iOS run logs use the Android file name and are read by the shared summary'
   assert.deepEqual(summary.phoneBattery, {start: 80, end: 75, perHour: 10, charging: false});
   assert.deepEqual(summary.glassesBattery, {start: 90, end: 84, perHour: 12, charging: false});
   assert.equal(summary.phoneThermalMax, 1);
+  assert.equal(summary.backgroundPhotos, null, 'logs without app state do not claim anything about the background');
+});
+
+test('iOS logs count the photos received while the app was in the background', () => {
+  const t0 = Date.UTC(2026, 11, 6, 9);
+  const photo = (i: number, appState: string) => runLogLine('photo', t0 + i * 30_000,
+    {requestId: String(i), requestedAt: t0 + i * 30_000, receivedAt: t0 + i * 30_000 + 5_000, appState}, null, null);
+  const log = [
+    runLogLine('start', t0, {intervalMs: 30_000, appState: 'active'}, null, null),
+    photo(1, 'active'), runLogLine('appState', t0 + 40_000, {appState: 'background'}, null, null),
+    photo(2, 'background'), runLogLine('error', t0 + 95_000, {message: 'Camera disconnected', appState: 'background'}, null, null),
+    photo(3, 'background'), photo(4, 'active'),
+  ].join('\n');
+  const summary = summarizePocketRun(log);
+  assert.equal(summary.skippedErrors, 1);
+  assert.match(formatPocketRunSummary(summary), /Failed photos skipped \(run continued\): 1/);
+  assert.equal(summary.backgroundPhotos, 2);
+  assert.equal(summary.photos, 4);
+  assert.match(formatPocketRunSummary(summary), /Photos received in the background \(phone locked or app switched away\): 2 of 4/);
 });
 
 test('end reasons follow the Android order of precedence', () => {

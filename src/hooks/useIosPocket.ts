@@ -2,7 +2,7 @@ import BluetoothSdk from '@mentra/bluetooth-sdk';
 import type {GlassesRuntimeState} from '@mentra/bluetooth-sdk/react';
 import * as Location from 'expo-location';
 import {useCallback, useEffect, useRef, useState, type RefObject} from 'react';
-import {Vibration} from 'react-native';
+import {AppState, Vibration} from 'react-native';
 import {CAPTURE_INTERVAL_MS, POCKET_RUN_LIMIT_MS} from '../core/captureConfig';
 import {withDeadline} from '../core/deadline';
 import {PocketPolicy, idleExpired, runLimitReached} from '../core/pocketPolicy';
@@ -17,7 +17,7 @@ export type PocketPhoto = {
 /** What iOS pocket mode needs from the capture loop in useAutoCapture. */
 export type PocketCaptureControl = {
   /** Runs until stopped; resolves with the error that ended the run, or null. */
-  start(options: {background: {onPhoto(photo: PocketPhoto): void}}): Promise<string | null>;
+  start(options: {background: {onPhoto(photo: PocketPhoto): void; onError(message: string): void}}): Promise<string | null>;
   stop(): void;
 };
 
@@ -62,9 +62,11 @@ export function useIosPocket(input: {
     const glasses = current.current.glasses;
     const battery = glasses.connected ? glasses.battery : null;
     const t = Date.now();
+    // Whether the app was on screen: photos logged as 'background' prove the keep-alive works while locked.
+    const appState = AppState.currentState;
     logChain.current = logChain.current.then(async () => {
       const phone = await keepAlive!.phoneStatus().catch(() => null);
-      await keepAlive!.appendRunLog(target.name, runLogLine(event, t, fields, phone, battery));
+      await keepAlive!.appendRunLog(target.name, runLogLine(event, t, {...fields, appState}, phone, battery));
     }).catch((error: unknown) => console.warn('[Pocket] Run log write failed', error));
     return logChain.current;
   }, []);
@@ -108,17 +110,24 @@ export function useIosPocket(input: {
       done: new Promise<void>((resolve) => { finish = resolve; })};
     run.current = active;
     saved.current = 0;
-    void log(active, 'start', {session, transfer: current.current.transfer, intervalMs: CAPTURE_INTERVAL_MS, runLimitMs: POCKET_RUN_LIMIT_MS, platform: 'ios'});
     feedback(true);
     report('Capturing. Short press to stop');
+    // Diagnostics: whether the glasses camera was already busy (video, stream) when the run began.
+    const camera = await withDeadline(BluetoothSdk.queryGalleryStatus(), 5_000, 'Gallery status timed out')
+      .then((status) => ({cameraBusy: status.cameraBusy, cameraBusyReason: status.cameraBusyReason ?? null}), () => ({}));
+    void log(active, 'start', {session, transfer: current.current.transfer, intervalMs: CAPTURE_INTERVAL_MS, runLimitMs: POCKET_RUN_LIMIT_MS,
+      platform: 'ios', galleryMode: current.current.galleryModeEnabled, ...camera});
     let error: string | null;
     try {
-      error = await capture.start({background: {onPhoto: (photo) => {
-        active.photos += 1;
-        saved.current = active.photos;
-        void log(active, 'photo', {...photo, saved: active.photos});
-        report(policy.current.phase === 'stopping' ? 'Finishing the current photo' : 'Capturing. Short press to stop');
-      }}});
+      error = policy.current.phase !== 'capturing' ? null : await capture.start({background: {
+        onPhoto: (photo) => {
+          active.photos += 1;
+          saved.current = active.photos;
+          void log(active, 'photo', {...photo, saved: active.photos});
+          report(policy.current.phase === 'stopping' ? 'Finishing the current photo' : 'Capturing. Short press to stop');
+        },
+        onError: (message) => { void log(active, 'error', {message}); },
+      }});
     } catch (caught) { error = caught instanceof Error ? caught.message : String(caught); }
     if (error !== null && active.fault === null) active.fault = error;
     const exitingNow = exiting.current !== null;
@@ -192,6 +201,23 @@ export function useIosPocket(input: {
       } else if (changed && p.phase === 'capturing') void beginCapture();
       else if (changed && p.phase === 'stopping') stopCapture();
     });
+    const appState = AppState.addEventListener('change', () => {
+      if (run.current) void log(run.current, 'appState', {});
+    });
+    // Diagnostics: camera failures and photos the glasses took on their own (button) during a run.
+    const photoStatus = BluetoothSdk.addListener('photo_status', (event) => {
+      const source = event.resolvedConfig?.source;
+      if (run.current && (event.status === 'failed' || event.errorCode || event.errorMessage || source === 'button')) {
+        void log(run.current, 'glasses', {kind: 'photo_status', requestId: event.requestId, status: event.status, source,
+          errorCode: event.errorCode, errorMessage: event.errorMessage});
+      }
+    });
+    const cameraStatus = BluetoothSdk.addListener('camera_status', (event) => {
+      if (run.current && (event.state === 'error' || event.errorCode)) {
+        void log(run.current, 'glasses', {kind: 'camera_status', requestId: event.requestId, state: event.state,
+          errorCode: event.errorCode, errorMessage: event.errorMessage});
+      }
+    });
     const lost = keepAlive.addListener('onKeepAliveLost', ({reason}) => {
       if (policy.current.phase !== 'off') void shutdown(reason);
     });
@@ -210,11 +236,14 @@ export function useIosPocket(input: {
     return () => {
       mounted.current = false;
       button.remove();
+      appState.remove();
+      photoStatus.remove();
+      cameraStatus.remove();
       lost.remove();
       clearInterval(limits);
       void keepAlive?.stop().catch(() => undefined);
     };
-  }, [beginCapture, report, shutdown, stopCapture]);
+  }, [beginCapture, log, report, shutdown, stopCapture]);
 
   const glassesConnected = input.glasses.connected;
   useEffect(() => {

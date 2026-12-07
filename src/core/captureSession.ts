@@ -15,6 +15,10 @@ export type CaptureSessionDependencies = {
   onPhase(phase: CapturePhase): void;
   onStatus(message: string): void;
   onError(error: unknown): void;
+  /** How many failed photos in a row end the run. Default 1: the first failure does. Timeouts always end it. */
+  maxConsecutiveErrors?(): number;
+  /** A failed photo that did not end the run; capture continues at the next interval. */
+  onSkippedError?(error: unknown): void;
   intervalMs: number;
   uploadTimeoutMs?: number;
   nativeTimeoutMs?: number;
@@ -77,10 +81,21 @@ export class CaptureSession {
       const receiverUrl = await withDeadline(startup, this.deps.lifecycleTimeoutMs ?? 15_000, 'Photo receiver startup timed out. Restart the app.');
       if (this.cancelled) return;
       this.setPhase('running');
+      let failures = 0;
       while (!this.cancelled) {
         const startedAt = Date.now();
         this.deps.onStatus('Capturing and transferring photo…');
-        await this.captureOne(receiverUrl);
+        try {
+          await this.captureOne(receiverUrl);
+          failures = 0;
+        } catch (error) {
+          // captureOne only throws once the native request has settled, except on a timeout: the camera may
+          // still be working then, so a timeout is never followed by another request.
+          if (this.cancelled || this.nativeUnsafe || error instanceof DeadlineError
+            || ++failures >= (this.deps.maxConsecutiveErrors?.() ?? 1)) throw error;
+          this.deps.onSkippedError?.(error);
+          this.deps.onStatus(`Photo failed: ${error instanceof Error ? error.message : String(error)}. Trying again at the next capture.`);
+        }
         if (!this.cancelled) await this.pause(Math.max(0, this.deps.intervalMs - (Date.now() - startedAt)));
       }
     } catch (error) {

@@ -12,7 +12,9 @@ try {
   if (!device) {
     execFileSync('xcrun', ['devicectl', 'list', 'devices', '--json-output', join(work, 'devices.json')], {stdio: 'ignore'});
     const connected = JSON.parse(readFileSync(join(work, 'devices.json'), 'utf8')).result.devices
-      .filter((d) => d.hardwareProperties?.platform === 'iOS' && d.connectionProperties?.tunnelState === 'connected');
+      // A real iPhone reachable now over cable or network. The tunnel itself only opens on demand.
+      .filter((d) => d.hardwareProperties?.platform === 'iOS' && d.hardwareProperties?.reality === 'physical'
+        && ['wired', 'localNetwork'].includes(d.connectionProperties?.transportType));
     if (connected.length !== 1) {
       console.error(connected.length ? `Several iPhones connected (${connected.map((d) => d.deviceProperties.name).join(', ')}); set IOS_DEVICE.`
         : 'No iPhone connected. Plug it in, unlock it, and try again.');
@@ -21,8 +23,16 @@ try {
     device = connected[0].hardwareProperties.udid;
   }
   const copied = join(work, 'copied');
-  execFileSync('xcrun', ['devicectl', 'device', 'copy', 'from', '--device', device, '--domain-type', 'appDataContainer',
-    '--domain-identifier', bundleId, '--source', 'Documents/pocket-runs', '--destination', copied], {stdio: 'inherit'});
+  try {
+    execFileSync('xcrun', ['devicectl', 'device', 'copy', 'from', '--device', device, '--domain-type', 'appDataContainer',
+      '--domain-identifier', bundleId, '--source', 'Documents/pocket-runs', '--destination', copied], {stdio: ['ignore', 'ignore', 'pipe']});
+  } catch (error) {
+    const detail = String(error.stderr ?? '');
+    console.error(/file node|No such file/i.test(detail)
+      ? 'No pocket run logs on the iPhone yet. Run pocket capture first.'
+      : `Could not copy logs from the iPhone (keep it unlocked):\n${detail.trim()}`);
+    process.exit(1);
+  }
   const target = join(root, 'pocket-runs');
   mkdirSync(target, {recursive: true});
   const logs = readdirSync(copied, {recursive: true}).filter((name) => String(name).endsWith('.jsonl'));

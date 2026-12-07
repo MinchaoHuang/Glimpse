@@ -364,5 +364,9 @@ export const zhMessages: Record<string, string> = {
   "Location access was turned off": "定位权限已关闭",
   "Timed out preparing the glasses button": "准备眼镜按键超时",
   "Capture is not ready": "采集尚未就绪",
-  "Capture is already running": "采集已在运行"
+  "Capture is already running": "采集已在运行",
+  "Glasses battery: {0}%": "眼镜电量：{0}%",
+  "Glasses battery: {0}% (charging)": "眼镜电量：{0}%（充电中）",
+  "Glasses battery: unknown": "眼镜电量：未知",
+  "Photo failed: {0}. Trying again at the next capture.": "这张照片失败：{0}。下一轮继续拍。"
 };

@@ -14,11 +14,12 @@ import {englishError} from '../core/englishPresentation';
 import {pocketNative} from '../services/pocketCapture';
 import {keepAlive} from '../services/pocketKeepAlive';
 import {photoRoute} from '../core/photoRoute';
+import {POCKET_MAX_CONSECUTIVE_ERRORS} from '../core/captureConfig';
 import type {PocketPhoto} from './useIosPocket';
 
 export type CaptureStats = {captured: number; discarded: number; errors: number; kept: number; lastCycleMs: number};
 /** A run started by iOS pocket mode: it keeps going in the background and reports every photo. */
-export type BackgroundRun = {onPhoto(photo: PocketPhoto): void};
+export type BackgroundRun = {onPhoto(photo: PocketPhoto): void; onError(message: string): void};
 const INITIAL_STATS: CaptureStats = {captured: 0, discarded: 0, errors: 0, kept: 0, lastCycleMs: 0};
 
 export function useAutoCapture(input: {
@@ -117,6 +118,11 @@ export function useAutoCapture(input: {
     onError: (error) => {
       runError.current = error instanceof Error ? error.message : String(error);
       if (mounted.current) setStats((value) => ({...value, errors: value.errors + 1}));
+    },
+    maxConsecutiveErrors: () => background.current ? POCKET_MAX_CONSECUTIVE_ERRORS : 1,
+    onSkippedError: (error) => {
+      if (mounted.current) setStats((value) => ({...value, errors: value.errors + 1}));
+      background.current?.onError(error instanceof Error ? error.message : String(error));
     },
   });
 

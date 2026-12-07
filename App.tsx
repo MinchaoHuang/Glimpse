@@ -383,6 +383,8 @@ function App() {
             )}
             {mentra.glasses.connected ? (
               <>
+                <Text style={styles.note}>{mentra.glasses.battery.level === null ? 'Glasses battery: unknown'
+                  : `Glasses battery: ${mentra.glasses.battery.level}%${mentra.glasses.battery.charging ? ' (charging)' : ''}`}</Text>
                 <Text style={styles.note}>Glasses Wi-Fi: {mentra.glasses.wifi.state === 'connected' ? mentra.glasses.wifi.ssid : t('Not connected')}. Keep your phone on the same reachable network.</Text>
                 <TextInput accessibilityLabel="Glasses Wi-Fi network" placeholder="Wi-Fi network (SSID)" value={wifiSsid} onChangeText={setWifiSsid} autoCapitalize="none" autoCorrect={false} editable={!wifiBusy && !capture.busy} style={styles.textInput} />
                 <TextInput accessibilityLabel="Glasses Wi-Fi password" placeholder="Wi-Fi password" value={wifiPassword} onChangeText={setWifiPassword} secureTextEntry autoCapitalize="none" editable={!wifiBusy && !capture.busy} style={styles.textInput} />

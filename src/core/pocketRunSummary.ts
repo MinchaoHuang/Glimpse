@@ -10,6 +10,8 @@ type RunEvent = {
   glassesBattery?: number; glassesCharging?: boolean;
   requestedAt?: number; receivedAt?: number; bytes?: number;
   transfer?: string; intervalMs?: number; reason?: string;
+  /** iOS only: React Native app state when the line was written. */
+  appState?: string;
 };
 export type Spread = {median: number; p90: number; max: number};
 export type Drain = {start: number; end: number; perHour: number | null; charging: boolean};
@@ -25,6 +27,10 @@ export type PocketRunSummary = {
   phoneTempC: {start: number; max: number} | null; phoneThermalMax: number | null;
   /** Lines that were not valid JSON, e.g. the last line of a log cut off mid-write. */
   skippedLines: number;
+  /** iOS logs: photos received while the app was in the background (phone locked or another app open). */
+  backgroundPhotos: number | null;
+  /** iOS logs: failed photos the run skipped before trying again. */
+  skippedErrors: number;
 };
 
 const NO_END = 'no end record: the app or phone stopped before the run could finish';
@@ -63,6 +69,8 @@ export function summarizePocketRun(text: string): PocketRunSummary {
     phoneTempC: temps.length ? {start: temps[0]!, max: Math.max(...temps)} : null,
     phoneThermalMax: thermals.length ? Math.max(...thermals) : null,
     skippedLines,
+    skippedErrors: events.filter((row) => row.event === 'error').length,
+    backgroundPhotos: photos.some((row) => typeof row.appState === 'string') ? photos.filter((row) => row.appState === 'background').length : null,
   };
 }
 
@@ -101,6 +109,8 @@ export function formatPocketRunSummary(summary: PocketRunSummary): string {
     `Phone temperature: ${summary.phoneTempC ? `${summary.phoneTempC.start.toFixed(1)} °C at start, max ${summary.phoneTempC.max.toFixed(1)} °C` : 'n/a'}` +
       (summary.phoneThermalMax === null ? '' : `; worst thermal status ${THERMAL[summary.phoneThermalMax] ?? summary.phoneThermalMax}`),
   ];
+  if (summary.backgroundPhotos !== null) lines.splice(3, 0, `Photos received in the background (phone locked or app switched away): ${summary.backgroundPhotos} of ${summary.photos}`);
+  if (summary.skippedErrors) lines.splice(3, 0, `Failed photos skipped (run continued): ${summary.skippedErrors}`);
   if (summary.skippedLines) lines.push(`Skipped ${summary.skippedLines} unreadable line(s)`);
   return lines.join('\n');
 }

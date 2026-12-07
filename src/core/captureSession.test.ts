@@ -170,3 +170,46 @@ test('SDK internal timeout also locks out restart even before the application de
   await session.start();
   assert.equal(session.phase, 'faulted');
 });
+
+function tolerantSession(outcomes: Array<'ok' | Error>) {
+  const requests: string[] = [];
+  const processed: string[] = [];
+  const skipped: string[] = [];
+  const errors: unknown[] = [];
+  const session: CaptureSession = new CaptureSession({
+    startReceiver: async () => 'http://receiver',
+    stopReceiver: async () => {},
+    requestPhoto: async (id) => {
+      requests.push(id);
+      const outcome = outcomes[requests.length - 1] ?? 'ok';
+      if (outcome !== 'ok') throw outcome;
+      session.receive({requestId: id, fileUri: `photo-${requests.length}.jpg`, byteCount: 20});
+      return {};
+    },
+    discard: async () => {},
+    process: async (uri) => { processed.push(uri); if (requests.length >= outcomes.length) session.stop(); },
+    onPhase: () => {}, onStatus: () => {}, onError: (error) => errors.push(error),
+    maxConsecutiveErrors: () => 3, onSkippedError: (error) => skipped.push((error as Error).message),
+    intervalMs: 0,
+  });
+  return {session, requests, processed, skipped, errors};
+}
+
+test('a tolerant run skips failed photos and ends only after too many in a row', async () => {
+  const camera = () => new Error('Camera disconnected');
+  const f = tolerantSession([camera(), camera(), 'ok', camera(), camera(), camera()]);
+  await f.session.start();
+  assert.equal(f.requests.length, 6);
+  assert.deepEqual(f.processed, ['photo-3.jpg'], 'a success resets the count of failures in a row');
+  assert.deepEqual(f.skipped, ['Camera disconnected', 'Camera disconnected', 'Camera disconnected', 'Camera disconnected']);
+  assert.equal(f.errors.length, 1, 'the third failure in a row ends the run');
+  assert.equal(f.session.phase, 'idle');
+});
+
+test('a tolerant run never sends another request after a timeout', async () => {
+  const f = tolerantSession([new Error('Photo request timed out'), 'ok']);
+  await f.session.start();
+  assert.equal(f.requests.length, 1);
+  assert.deepEqual(f.skipped, []);
+  assert.equal(f.session.phase, 'faulted');
+});
