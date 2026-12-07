@@ -342,7 +342,7 @@ function App() {
             </Pressable>)}
           </View>
           <View style={styles.hero}>
-            <Text style={styles.eyebrow}>MENTRA LIVE</Text>
+            <Text style={styles.eyebrow}>GLIMPSE · MENTRA LIVE</Text>
             <Text style={styles.title}>From keyframes to daily context</Text>
             <Text style={styles.subtitle}>
               Capture photos from your glasses, keep keyframes, and describe scenes locally on your phone.

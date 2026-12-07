@@ -1,9 +1,10 @@
 {
   "expo": {
-    "name": "Mentra Keyframes",
+    "name": "Glimpse",
     "slug": "mentra-auto-capture",
     "version": "0.1.0",
     "orientation": "portrait",
+    "icon": "./assets/logo/glimpse-icon-1024.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
@@ -23,6 +24,11 @@
     },
     "android": {
       "package": "com.example.mentraautocapture",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/logo/glimpse-adaptive-foreground.png",
+        "backgroundImage": "./assets/logo/glimpse-adaptive-background.png",
+        "backgroundColor": "#262A85"
+      },
       "permissions": [
         "android.permission.BLUETOOTH",
         "android.permission.BLUETOOTH_ADMIN",
