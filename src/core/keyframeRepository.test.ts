@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createKeyframeRepository, type KeyframeFiles} from './keyframeRepository';
 
-function fixture() {
+function fixture(root = 'root/') {
   const files = new Map<string, string>([['source.jpg', 'jpeg-bytes']]);
   let failCommit = false;
   const fs: KeyframeFiles = {
@@ -12,15 +12,31 @@ function fixture() {
     writeAsStringAsync: async (uri, value) => { files.set(uri, value); },
     copyAsync: async ({from, to}) => { if (!files.has(from)) throw new Error('missing'); files.set(to, files.get(from)!); },
     moveAsync: async ({from, to}) => {
-      if (to === 'root/index.json' && failCommit) throw new Error('disk failure');
+      if (to === `${root}index.json` && failCommit) throw new Error('disk failure');
       if (!files.has(from)) throw new Error('missing');
       files.set(to, files.get(from)!); files.delete(from);
     },
     deleteAsync: async (uri) => { files.delete(uri); },
   };
-  return {files, repo: createKeyframeRepository(fs, 'root/'), failCommit: () => { failCommit = true; }};
+  return {files, repo: createKeyframeRepository(fs, root), failCommit: () => { failCommit = true; }};
 }
 const record = (id: number) => ({createdAt: id, requestId: `id-${id}`, reason: 'first', visualNovelty: 1});
+
+test('photos saved by an earlier iOS install can be shown and deleted after the container moves', async () => {
+  const before = 'file:///Application/OLD/Documents/mentra-keyframes/';
+  const after = 'file:///Application/NEW/Documents/mentra-keyframes/';
+  const f = fixture(after);
+  f.files.set(`${after}1-id-1.jpg`, 'jpeg-bytes');
+  f.files.set(`${after}index.json`, JSON.stringify([{...record(1), uri: `${before}1-id-1.jpg`}]));
+  const [loaded] = await f.repo.loadKeyframes();
+  assert.equal(loaded?.uri, `${after}1-id-1.jpg`);
+  await f.repo.saveKeyframe('source.jpg', record(2));
+  assert.deepEqual(JSON.parse(f.files.get(`${after}index.json`)!).map((row: {uri: string}) => row.uri),
+    [`${after}2-id-2.jpg`, `${after}1-id-1.jpg`]);
+  await f.repo.deleteKeyframe(loaded!.uri);
+  assert.equal(f.files.has(`${after}1-id-1.jpg`), false);
+  assert.deepEqual((await f.repo.loadKeyframes()).map((row) => row.requestId), ['id-2']);
+});
 
 test('concurrent writes do not overwrite each other and new records are pending', async () => {
   const {repo} = fixture();

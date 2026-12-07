@@ -1,8 +1,11 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import {parseSavedJournal, journalReferencesFrame, type Journal} from '../core/journal';
+import {parseSavedJournal, journalReferencesFrame, rebaseJournalFrames, type Journal} from '../core/journal';
 import {SerialQueue} from '../core/serialQueue';
+import {KEYFRAME_ROOT} from './keyframeStore';
 const root = `${FileSystem.documentDirectory}mentra-journals/`;
 const queue = new SerialQueue();
+const readJournal = async (name: string) =>
+  rebaseJournalFrames(parseSavedJournal(await FileSystem.readAsStringAsync(root + name)), KEYFRAME_ROOT);
 
 export function saveJournal(journal: Journal) {
   return queue.run(async () => {
@@ -18,7 +21,7 @@ export async function loadLatestJournal(): Promise<Journal | null> {
   await FileSystem.makeDirectoryAsync(root, {intermediates: true});
   const names = (await FileSystem.readDirectoryAsync(root)).filter((name) => /^\d{4}-\d{2}-\d{2}-\d+\.json$/.test(name)).sort().reverse();
   if (!names[0]) return null;
-  return parseSavedJournal(await FileSystem.readAsStringAsync(root + names[0]));
+  return readJournal(names[0]);
 }
 
 export function deleteJournalsForFrame(uri: string) {
@@ -26,8 +29,7 @@ export function deleteJournalsForFrame(uri: string) {
     await FileSystem.makeDirectoryAsync(root, {intermediates: true});
     for (const name of await FileSystem.readDirectoryAsync(root)) {
       if (!name.endsWith('.json')) continue;
-      const journal = parseSavedJournal(await FileSystem.readAsStringAsync(root + name));
-      if (journalReferencesFrame(journal, uri)) {
+      if (journalReferencesFrame(await readJournal(name), uri)) {
         await FileSystem.deleteAsync(root + name, {idempotent: true});
       }
     }

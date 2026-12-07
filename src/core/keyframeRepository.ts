@@ -1,6 +1,7 @@
 import {SerialQueue} from './serialQueue';
 import {parseSceneRecord, type SceneRecord} from './sceneRecord';
 import {validFix, type FrameLocation} from './location';
+import {rebaseToRoot} from './containerPath';
 
 export type FrameDescription =
   | {status: 'pending'}
@@ -54,11 +55,15 @@ export function createKeyframeRepository(fs: KeyframeFiles, ROOT: string) {
     let value: unknown;
     try { value = JSON.parse(contents); }
     catch { throw new Error('The keyframe index is corrupted. Writes are stopped; preserve app data for recovery.'); }
-    if (!Array.isArray(value) || !value.every(validRecord) ||
-      new Set(value.map((row) => row.uri)).size !== value.length) {
-      throw new Error('The keyframe index or descriptions are corrupted. Writes are stopped; preserve app data for recovery.');
-    }
-    return value as KeyframeRecord[];
+    const corrupted = 'The keyframe index or descriptions are corrupted. Writes are stopped; preserve app data for recovery.';
+    if (!Array.isArray(value) || !value.every(validRecord)) throw new Error(corrupted);
+    // Paths saved by an earlier iOS install are moved onto this one; the next write stores them.
+    const records = (value as KeyframeRecord[]).map((row) => {
+      const uri = rebaseToRoot(row.uri, ROOT);
+      return uri === row.uri ? row : {...row, uri};
+    });
+    if (new Set(records.map((row) => row.uri)).size !== records.length) throw new Error(corrupted);
+    return records;
   }
 
   async function writeIndex(records: KeyframeRecord[], previous: KeyframeRecord[]) {

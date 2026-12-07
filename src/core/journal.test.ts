@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {generateJournal, journalReferencesFrame, localDay, parseEventSummary, parseSavedJournal} from './journal';
+import {generateJournal, journalReferencesFrame, localDay, parseEventSummary, parseSavedJournal, rebaseJournalFrames} from './journal';
 import {EVENT_GAP_MS, eventObservations, groupJournalEvents, representativeFrames} from './journalEvents';
 import type {KeyframeRecord} from './keyframeRepository';
 const start = new Date(2026, 8, 21, 12, 0).getTime();
@@ -149,4 +149,16 @@ test('legacy journals remain readable while malformed v2 references are rejected
   bad.entries[0].sourceFrames[0].uri = 'file:///different.jpg';
   assert.throws(() => parseSavedJournal(JSON.stringify(bad)), /invalid/);
   assert.throws(() => parseSavedJournal('null'), /invalid/);
+});
+
+test('journal photos saved by an earlier iOS install point at the current keyframe folder', async () => {
+  const before = 'file:///Application/OLD/Documents/mentra-keyframes/';
+  const after = 'file:///Application/NEW/Documents/mentra-keyframes/';
+  const journal = await generate([0, 2].map((i) => ({...row(i), uri: `${before}${i}.jpg`})));
+  const moved = rebaseJournalFrames(journal, after);
+  const uris = moved.entries.flatMap((entry) => [...entry.evidence, ...(entry.sourceFrames ?? [])].map((item) => item.uri));
+  assert.ok(uris.length > 0);
+  assert.ok(uris.every((uri) => uri.startsWith(after)));
+  assert.equal(journalReferencesFrame(moved, `${after}0.jpg`), true);
+  assert.equal(journalReferencesFrame(journal, `${after}0.jpg`), false);
 });

@@ -2,6 +2,7 @@ import type {KeyframeRecord} from './keyframeRepository';
 import {parseJsonObject} from './sceneRecord';
 import {eventObservations, groupJournalEvents, hasJournalInformation, observationSummary, representativeFrames} from './journalEvents';
 import {languageName, type AppLanguage} from './language';
+import {rebaseToRoot} from './containerPath';
 
 export type JournalSource = Pick<KeyframeRecord, 'requestId' | 'uri' | 'createdAt'>;
 export type JournalEvidence = JournalSource & Pick<KeyframeRecord, 'location' | 'timestampSource'> & {
@@ -105,6 +106,17 @@ export async function generateJournal(input: {
   return {version: 2, day: input.day, generatedAt: Date.now(), model: input.model, entries, overview, language,
     describedFrames: usable.length, omittedFrames: dayRecords.length - usable.length, observedFrames: dayRecords.length,
     excludedFrames: usable.filter((row) => !hasJournalInformation(row)).length};
+}
+
+/** Moves photo paths saved by an earlier iOS install onto the current keyframe folder (see rebaseToRoot). */
+export function rebaseJournalFrames(journal: Journal, keyframeRoot: string): Journal {
+  const move = <T extends {uri: string}>(item: T): T => {
+    const uri = rebaseToRoot(item.uri, keyframeRoot);
+    return uri === item.uri ? item : {...item, uri};
+  };
+  return {...journal, entries: journal.entries.map((entry) => ({
+    ...entry, evidence: entry.evidence.map(move), ...(entry.sourceFrames ? {sourceFrames: entry.sourceFrames.map(move)} : {}),
+  }))};
 }
 
 export function journalReferencesFrame(journal: Journal, uri: string): boolean {
