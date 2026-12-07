@@ -13,6 +13,7 @@
     "test:pocket-native": "node scripts/test-pocket-native.cjs",
     "sync:pocket-native": "node scripts/sync-pocket-native.cjs",
     "pull:pocket-runs": "adb pull /sdcard/Android/data/com.example.mentraautocapture/files/pocket-runs .",
+    "pull:pocket-runs:ios": "node scripts/pull-pocket-runs-ios.cjs",
     "summarize:pocket-run": "node --import tsx scripts/summarize-pocket-run.ts"
   },
   "dependencies": {

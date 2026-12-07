@@ -20,3 +20,12 @@ export const PIPELINE_OPTIONS: PipelineOptions = {
   noveltyThreshold: 0.18,
   useVlmGate: false,
 };
+
+/**
+ * Pocket mode limits used by iOS pocket mode. Android keeps its own copies in PocketPolicy.java;
+ * captureConfig.test.ts checks they match.
+ */
+/** Safety cap on one continuous capture run, long enough that endurance tests end on their own (battery, heat, disconnect). */
+export const POCKET_RUN_LIMIT_MS = 12 * 60 * 60_000;
+/** Pocket mode exits after this long enabled without capturing. Time spent capturing never counts. */
+export const POCKET_IDLE_LIMIT_MS = 2 * 60 * 60_000;

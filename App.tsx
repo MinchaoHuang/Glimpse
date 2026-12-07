@@ -26,6 +26,7 @@ import {modelSelectionStore} from './src/services/modelSelection';
 import {englishCaptureReason, englishError, presentJournalInLanguage} from './src/core/englishPresentation';
 import {LanguageProvider, Pressable, Text, TextInput, useLanguage} from './src/i18n/LanguageProvider';
 import {usePocketCapture} from './src/hooks/usePocketCapture';
+import {useIosPocket, type PocketCaptureControl} from './src/hooks/useIosPocket';
 import {beginPocketImport, pocketNative, pocketSupported} from './src/services/pocketCapture';
 import {importPocketPhotos} from './src/core/pocketImport';
 import {KeyframePipeline} from './src/services/keyframePipeline';
@@ -40,7 +41,6 @@ export default function AppRoot() {
 function App() {
   const {language, locale, ready: languageReady, saving: languageSaving, changeLanguage, alert, t} = useLanguage();
   const pocket = usePocketCapture();
-  const pocketBusy = !pocket.ready || pocket.state.active || pocket.state.starting || pocket.state.importing;
   const [pocketOperation, setPocketOperation] = useState(false);
   const [pocketMessage, setPocketMessage] = useState('');
   const mentra = useMentraBluetooth({
@@ -74,6 +74,12 @@ function App() {
   const [journalDay, setJournalDay] = useState(localDay(Date.now()));
   const [journalStatus, setJournalStatus] = useState('No journal generated yet.');
   const [journalEntriesShown, setJournalEntriesShown] = useState(20);
+  const captureRef = useRef<PocketCaptureControl | null>(null);
+  const iosPocket = useIosPocket({
+    capture: captureRef, glasses: mentra.glasses, galleryModeEnabled: mentra.sdk.galleryMode.enabled,
+    setGalleryModeEnabled: mentra.setGalleryModeEnabled, transfer: forceBle ? 'ble' : 'auto',
+  });
+  const pocketBusy = !pocket.ready || pocket.state.active || pocket.state.starting || pocket.state.importing || iosPocket.busy;
   const [dataOperationBusy, setDataBusy] = useState(false);
   const dataBusy = dataOperationBusy || pocketBusy || pocketOperation;
   const [journalBusy, setJournalBusy] = useState(false);
@@ -94,6 +100,7 @@ function App() {
     transferMethod: forceBle ? 'ble' : 'auto',
     vlm: vlmRef.current,
   });
+  captureRef.current = capture;
   const photoActionsBusy = capture.busy || capture.describing || dataBusy || vlmBusy || wifiBusy;
   const selectedPhotos = capture.keyframes.filter((frame) => selectedPhotoUris.has(frame.uri));
   function togglePhotoSelection(uri: string) {
@@ -249,7 +256,7 @@ function App() {
   }
 
   async function enablePocket() {
-    if (!pocketNative || !capture.canMutate() || operationRef.current || pocket.blocked.current || vlmBusy || wifiBusy) return;
+    if ((!pocketNative && !iosPocket.supported) || !capture.canMutate() || operationRef.current || pocket.blocked.current || vlmBusy || wifiBusy) return;
     operationRef.current = true; setPocketOperation(true);
     try {
       if (!connected) throw new Error('Connect your glasses and wait until they are ready.');
@@ -260,10 +267,16 @@ function App() {
       if (AppState.currentState !== 'active') throw new Error('Open the app before enabling pocket mode');
       setAutoDescribe(false); capture.stopDescribing();
       if (vlmRef.current.loaded) { await vlmRef.current.unload(); setVlmStatus('Model unloaded. New keyframes will wait for descriptions.'); }
-      await pocketNative.enable(language, forceBle ? 'ble' : 'auto');
-      pocket.blocked.current = true;
       setPocketMessage('');
-      await pocket.refresh();
+      if (Platform.OS === 'ios') {
+        // Pocket photos are filtered as they arrive; a GPS watch would not survive the lock screen anyway.
+        setGpsEnabled(false);
+        await iosPocket.enable();
+      } else {
+        await pocketNative!.enable(language, forceBle ? 'ble' : 'auto');
+        pocket.blocked.current = true;
+        await pocket.refresh();
+      }
     } catch (error) { alert('Pocket capture', formatError(error)); }
     finally { operationRef.current = false; setPocketOperation(false); }
   }
@@ -397,7 +410,7 @@ function App() {
             </View>
             <ActionButton
               danger={capture.running}
-              disabled={capture.phase === 'stopping' || capture.phase === 'faulted' || (!capture.busy && (!connected || vlmBusy || wifiBusy || dataBusy || (useVlmGate && capture.describing)))}
+              disabled={iosPocket.busy || capture.phase === 'stopping' || capture.phase === 'faulted' || (!capture.busy && (!connected || vlmBusy || wifiBusy || dataBusy || (useVlmGate && capture.describing)))}
               label={capture.phase === 'faulted' ? 'Capture error: restart app' : capture.phase === 'stopping' ? 'Finishing…' : capture.running ? 'Stop capture' : 'Start auto capture'}
               onPress={() => void toggleCapture()}
             />
@@ -440,6 +453,23 @@ function App() {
                 {text: 'Cancel', style: 'cancel'}, {text: 'Glasses restarted', onPress: () => void pocketNative?.resetFault().then(pocket.refresh).catch((error) => alert('Pocket capture', formatError(error)))},
               ])} /> : null}
             <Text style={styles.note}>Pilot limit: 12 hours per run; 2,000 raw photos or 1 GB pending storage. Stops below 512 MB free. GPS and model inference are off in pocket mode. Exit pocket mode before processing photos. Force-closing the app or losing the glasses connection ends pocket mode.</Text>
+            <Text style={styles.note}>Pocket mode exits after 2 hours without capturing.</Text>
+          </Card> : null}
+
+          {Platform.OS === 'ios' && iosPocket.supported ? <Card title="Pocket capture" badge={iosPocket.state.phase}>
+            <Text style={styles.note}>Enable while the app is open, then lock your phone. The first short press binds the glasses action button; later presses start or stop capture. The location arrow keeps the app running while locked; location is not saved.</Text>
+            <Text style={styles.body}>{iosPocket.state.message}</Text>
+            <Text style={styles.note}>Photos this run: {iosPocket.state.saved}</Text>
+            {pocketMessage ? <Text style={styles.body}>{pocketMessage}</Text> : null}
+            {iosPocket.state.active ? <>
+              <ActionButton label={iosPocket.state.phase === 'capturing' ? 'Stop pocket capture' : 'Start pocket capture'}
+                disabled={!['armed', 'capturing'].includes(iosPocket.state.phase)} onPress={iosPocket.toggle} />
+              <ActionButton label="Exit pocket mode" disabled={iosPocket.state.phase === 'stopping' || iosPocket.state.phase === 'preparing'}
+                onPress={() => void iosPocket.disable()} />
+            </> : <ActionButton label={pocketOperation ? 'Working…' : 'Enable pocket mode'}
+              disabled={pocketOperation || dataOperationBusy || !connected || capture.busy || capture.describing || vlmBusy || wifiBusy}
+              onPress={() => void enablePocket()} />}
+            <Text style={styles.note}>Pilot limit: 12 hours per run. Photos are filtered and saved as keyframes during capture; GPS and model inference are off in pocket mode. Swiping the app away, turning off location access or losing the glasses connection ends pocket mode.</Text>
             <Text style={styles.note}>Pocket mode exits after 2 hours without capturing.</Text>
           </Card> : null}
 

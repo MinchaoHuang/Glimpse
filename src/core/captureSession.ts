@@ -2,7 +2,7 @@ import type {FrameLocation} from './location';
 import {DeadlineError, withDeadline} from './deadline';
 export type PhotoUpload = {byteCount: number; fileUri: string; requestId?: string | null};
 export type CapturePhase = 'idle' | 'starting' | 'running' | 'stopping' | 'faulted';
-export type CaptureMetadata = {requestId: string; requestedAt: number; receivedAt: number; location?: FrameLocation; sessionId?: string};
+export type CaptureMetadata = {requestId: string; requestedAt: number; receivedAt: number; byteCount?: number; location?: FrameLocation; sessionId?: string};
 type Pending = {id: string; resolve: (photo: PhotoUpload) => void; reject: (error: Error) => void};
 
 export type CaptureSessionDependencies = {
@@ -138,7 +138,7 @@ export class CaptureSession {
       if (nativeResult.status === 'rejected') throw nativeResult.reason;
       if (photoResult.status === 'rejected') throw photoResult.reason;
       this.deps.onStatus('Filtering and saving keyframe…');
-      await this.deps.process(photoResult.value.fileUri, {requestId, requestedAt, receivedAt, ...metadata}, () => !this.cancelled);
+      await this.deps.process(photoResult.value.fileUri, {requestId, requestedAt, receivedAt, byteCount: photoResult.value.byteCount, ...metadata}, () => !this.cancelled);
     } finally {
       const owned = this.ownedUri;
       this.ownedUri = null;

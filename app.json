@@ -14,7 +14,11 @@
         "NSBluetoothPeripheralUsageDescription": "Connect to Mentra Live glasses and receive photos.",
         "NSLocalNetworkUsageDescription": "Transfer photos directly between your glasses and phone.",
         "NSCameraUsageDescription": "Take photos with your connected Mentra Live glasses.",
-        "NSLocationWhenInUseUsageDescription": "Attach your phone location to keyframes for your daily journal."
+        "NSLocationWhenInUseUsageDescription": "Keep pocket capture running while the phone is locked, and attach your location to keyframes when you turn that on.",
+        "UIBackgroundModes": [
+          "location",
+          "bluetooth-central"
+        ]
       }
     },
     "android": {
@@ -72,7 +76,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Attach your phone location to keyframes for your daily journal.",
+          "locationWhenInUsePermission": "Keep pocket capture running while the phone is locked, and attach your location to keyframes when you turn that on.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "isAndroidBackgroundLocationEnabled": false,

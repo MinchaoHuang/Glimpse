@@ -351,5 +351,18 @@ export const zhMessages: Record<string, string> = {
   "Exit pocket mode or reset the capture fault before starting": "请退出口袋模式或重置采集故障后再开始",
   "Exit pocket mode before processing photos": "请先退出口袋模式，再处理照片",
   "Pocket capture is busy": "口袋采集正忙，请稍候",
-  "Pocket mode exits after 2 hours without capturing.": "口袋模式连续 2 小时没有采集会自动退出。"
+  "Pocket mode exits after 2 hours without capturing.": "口袋模式连续 2 小时没有采集会自动退出。",
+  "Enable while the app is open, then lock your phone. The first short press binds the glasses action button; later presses start or stop capture. The location arrow keeps the app running while locked; location is not saved.": "先在应用前台启用，再锁屏。首次短按绑定眼镜动作键，之后短按开始或停止。锁屏期间靠定位（状态栏箭头）保持应用运行，不会保存位置。",
+  "Photos this run: {0}": "本次已拍：{0} 张",
+  "Pilot limit: 12 hours per run. Photos are filtered and saved as keyframes during capture; GPS and model inference are off in pocket mode. Swiping the app away, turning off location access or losing the glasses connection ends pocket mode.": "试用限制：每次最多 12 小时。拍摄时即筛选并保存关键帧；口袋模式不记录 GPS、不运行模型。上滑关闭应用、关闭定位权限或眼镜断连会结束口袋模式。",
+  "Exiting pocket mode": "正在退出口袋模式",
+  "Pocket capture stopped: {0}": "口袋采集已停止：{0}",
+  "Install the updated iOS build to use pocket mode": "请安装更新后的 iOS 版本以使用口袋模式",
+  "Allow location access (While Using the App) in Settings so pocket mode keeps running while the phone is locked.": "请在设置中允许定位（使用 App 期间），口袋模式才能在锁屏时继续运行。",
+  "Allow location access (While Using the App) so pocket mode keeps running while the phone is locked.": "请允许定位（使用 App 期间），口袋模式才能在锁屏时继续运行。",
+  "This build cannot run in the background. Install the updated iOS build.": "当前版本无法在后台运行，请安装更新后的 iOS 版本。",
+  "Location access was turned off": "定位权限已关闭",
+  "Timed out preparing the glasses button": "准备眼镜按键超时",
+  "Capture is not ready": "采集尚未就绪",
+  "Capture is already running": "采集已在运行"
 };

@@ -12,8 +12,13 @@ import {discardReceivedPhoto, loadKeyframes, saveKeyframe, updateDescription, ty
 import type {LocalVlm} from '../services/localVlm';
 import {englishError} from '../core/englishPresentation';
 import {pocketNative} from '../services/pocketCapture';
+import {keepAlive} from '../services/pocketKeepAlive';
+import {photoRoute} from '../core/photoRoute';
+import type {PocketPhoto} from './useIosPocket';
 
 export type CaptureStats = {captured: number; discarded: number; errors: number; kept: number; lastCycleMs: number};
+/** A run started by iOS pocket mode: it keeps going in the background and reports every photo. */
+export type BackgroundRun = {onPhoto(photo: PocketPhoto): void};
 const INITIAL_STATS: CaptureStats = {captured: 0, discarded: 0, errors: 0, kept: 0, lastCycleMs: 0};
 
 export function useAutoCapture(input: {
@@ -36,6 +41,9 @@ export function useAutoCapture(input: {
   const location = useRef(new PhoneLocation());
   const sessionId = useRef('');
   const workerRef = useRef<DescriptionWorker | null>(null);
+  const background = useRef<BackgroundRun | null>(null);
+  const runError = useRef<string | null>(null);
+  const lastMethod = useRef<'auto' | 'ble'>('auto');
 
   const upsert = (record: KeyframeRecord) => {
     if (!mounted.current) return;
@@ -78,14 +86,20 @@ export function useAutoCapture(input: {
     },
     metadata: (requestedAt) => ({location: location.current.snapshot(requestedAt), sessionId: sessionId.current}),
     stopReceiver: async () => { location.current.stop(); await MentraPhotoReceiver.stopPhotoReceiver(); },
-    requestPhoto: (requestId, webhookUrl) => BluetoothSdk.requestPhoto({
-      requestId, webhookUrl, size: 'medium', compress: 'medium', authToken: null,
-      save: false, sound: false, transferMethod: currentInput.current.transferMethod,
-    }),
+    requestPhoto: (requestId, receiverUrl) => {
+      const route = photoRoute(receiverUrl, currentInput.current.transferMethod, keepAlive ? keepAlive.wifiAddress() : undefined);
+      lastMethod.current = route.method;
+      return BluetoothSdk.requestPhoto({
+        requestId, webhookUrl: route.url, size: 'medium', compress: 'medium', authToken: null,
+        save: false, sound: false, transferMethod: route.method,
+      });
+    },
     discard: discardReceivedPhoto,
     process: async (uri, metadata, active) => {
       if (mounted.current) setStats((value) => ({...value, captured: value.captured + 1}));
       const result = await pipelineRef.current!.process(uri, metadata, active);
+      background.current?.onPhoto({requestId: metadata.requestId, requestedAt: metadata.requestedAt, receivedAt: metadata.receivedAt,
+        bytes: metadata.byteCount, method: lastMethod.current, kept: result.kept, reason: result.reason});
       if (!mounted.current) return;
       if (result.record) upsert(result.record);
       setStats((value) => ({...value, kept: value.kept + Number(result.kept),
@@ -100,7 +114,10 @@ export function useAutoCapture(input: {
     },
     onPhase: (value) => { if (mounted.current) setPhase(value); },
     onStatus: (value) => { if (mounted.current) setStatus(value); },
-    onError: () => { if (mounted.current) setStats((value) => ({...value, errors: value.errors + 1})); },
+    onError: (error) => {
+      runError.current = error instanceof Error ? error.message : String(error);
+      if (mounted.current) setStats((value) => ({...value, errors: value.errors + 1}));
+    },
   });
 
   const refresh = useCallback(async () => {
@@ -119,7 +136,8 @@ export function useAutoCapture(input: {
     const subscription = MentraPhotoReceiver.addListener('photoUpload', (event) => sessionRef.current!.receive(event));
     const appState = AppState.addEventListener('change', (next) => {
       if (next !== 'active') {
-        sessionRef.current!.stop('App moved to background');
+        // An iOS pocket run is kept alive in the background; any other run stops here.
+        if (!background.current) sessionRef.current!.stop('App moved to background');
         location.current.stop();
         stopDescribing();
       }
@@ -141,24 +159,36 @@ export function useAutoCapture(input: {
     } else if (!input.autoDescribe) stopDescribing();
   }, [input.autoDescribe, input.vlm.loaded, input.modelBusy, input.pipelineOptions.useVlmGate, stopDescribing]);
 
-  const start = useCallback(async () => {
+  /**
+   * Runs capture until it is stopped; resolves with the error that ended the run, or null.
+   * A background run belongs to iOS pocket mode, which already made the app exclusive (model unloaded,
+   * other actions disabled), so it skips the foreground and busy checks.
+   */
+  const start = useCallback(async (options?: {background?: BackgroundRun}): Promise<string | null> => {
     const nativeReleaseIsSafe = () => sessionRef.current!.phase !== 'faulted';
     const current = currentInput.current;
+    const inBackground = !!options?.background;
     if (!current.connected) throw new Error('Connect your glasses and wait until they are ready.');
-    if (AppState.currentState !== 'active') throw new Error('Keep the app in the foreground to start capture.');
-    if (current.modelBusy || current.externallyBusy() || (current.pipelineOptions.useVlmGate && workerRef.current!.busy)) throw new Error('Wait for the current model operation to finish.');
+    if (!inBackground && AppState.currentState !== 'active') throw new Error('Keep the app in the foreground to start capture.');
+    if (!inBackground && (current.modelBusy || current.externallyBusy() || (current.pipelineOptions.useVlmGate && workerRef.current!.busy))) throw new Error('Wait for the current model operation to finish.');
     if (sessionRef.current!.phase === 'faulted') throw new Error('Capture is locked. Restart the app.');
-    if (sessionRef.current!.phase !== 'idle' || startPending.current) return;
+    if (sessionRef.current!.phase !== 'idle' || startPending.current) return 'Capture is already running';
     startPending.current = true;
     let lease: string | undefined;
     try {
       if (pocketNative) lease = await pocketNative.acquireForeground();
-      if (!mounted.current || AppState.currentState !== 'active') return;
+      if (!mounted.current || (!inBackground && AppState.currentState !== 'active')) return 'Capture did not start';
       setStats(INITIAL_STATS);
+      runError.current = null;
+      background.current = options?.background ?? null;
       const run = sessionRef.current!.start();
       activeRun.current = run;
       try { await run; await refresh(); }
-      finally { if (activeRun.current === run) activeRun.current = null; }
+      finally {
+        if (activeRun.current === run) activeRun.current = null;
+        background.current = null;
+      }
+      return runError.current ?? (!nativeReleaseIsSafe() ? 'A device operation timed out. Restart the app and reconnect your glasses.' : null);
     } finally {
       try { if (lease) await pocketNative!.releaseForeground(lease, nativeReleaseIsSafe()); }
       finally { startPending.current = false; }
