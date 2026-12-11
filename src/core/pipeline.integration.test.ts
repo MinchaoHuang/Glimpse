@@ -27,7 +27,7 @@ test('capture keeps advancing while VLM waits; persisted scenes feed a cited jou
     describe: (record, active) => describeKeyframe(record, {
       loaded: true, modelName: 'fixture.gguf', describe: async () => {
         await inference;
-        return {place: 'room', activity: null, objects: ['chair'], people: {count: 0, activity: null}};
+        return {place: 'room', activity: null, objects: ['chair'], peopleVisible: false};
       },
     }, repo.updateDescription, active),
   });

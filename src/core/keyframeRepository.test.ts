@@ -90,6 +90,23 @@ test('persisted malformed description is rejected before it can crash the UI', a
   await assert.rejects(f.repo.loadKeyframes(), /corrupted/);
 });
 
+test('scenes saved by the first description version still load, in the current shape', async () => {
+  const f = fixture();
+  const described = (id: number, count: number | null) => ({...record(id), uri: `root/${id}.jpg`, description: {
+    status: 'complete', schemaVersion: 1, model: 'old.gguf', describedAt: id, durationMs: 2400,
+    scene: {place: 'kitchen', activity: 'eating', objects: ['cup'], people: {count, activity: null}}}});
+  f.files.set('root/index.json', JSON.stringify([described(1, 1), described(2, 0), described(3, null)]));
+  const rows = await f.repo.loadKeyframes();
+  assert.deepEqual(rows.map((row) => row.description?.status === 'complete' && row.description.scene.peopleVisible), [true, false, null]);
+  assert.deepEqual(rows[0]!.description?.status === 'complete' && rows[0]!.description.scene,
+    {place: 'kitchen', activity: 'eating', objects: ['cup'], peopleVisible: true});
+  await f.repo.saveKeyframe('source.jpg', record(4));
+  const stored = JSON.parse(f.files.get('root/index.json')!);
+  assert.deepEqual(stored[1].description.scene, {place: 'kitchen', activity: 'eating', objects: ['cup'], peopleVisible: true});
+  assert.equal(stored[1].description.schemaVersion, 1);
+  assert.equal((await f.repo.loadKeyframes()).length, 4);
+});
+
 test('delete removes image and reference from both primary and backup', async () => {
   const f = fixture();
   const saved = await f.repo.saveKeyframe('source.jpg', record(1));

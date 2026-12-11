@@ -4,7 +4,7 @@ import {describeKeyframe, type SceneDescriber} from './describeKeyframe';
 import type {FrameDescription, KeyframeRecord} from './keyframeStore';
 
 const record: KeyframeRecord = {uri: 'file:///saved.jpg', requestId: 'id', createdAt: 1, reason: 'first', visualNovelty: 1, description: {status: 'pending'}};
-const scene = {place: 'room', activity: null, objects: ['table'], people: {count: 0, activity: null}};
+const scene = {place: 'living room', activity: null, objects: ['table'], peopleVisible: false};
 const vlm: SceneDescriber = {loaded: true, modelName: 'test.gguf', describe: async () => scene};
 const update = async (_uri: string, description: FrameDescription) => ({...record, description});
 
@@ -15,7 +15,7 @@ test('successful description is linked to original image and includes provenance
   if (saved.description?.status !== 'complete') throw new Error('not complete');
   assert.deepEqual(saved.description.scene, scene);
   assert.equal(saved.description.model, 'test.gguf');
-  assert.equal(saved.description.schemaVersion, 1);
+  assert.equal(saved.description.schemaVersion, 2);
 });
 
 test('absent model and cancelled tasks preserve pending records', async () => {

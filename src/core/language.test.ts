@@ -49,7 +49,7 @@ test('language preference survives restart; a failed save preserves the previous
 
 const record: KeyframeRecord = {requestId: 'r1', uri: 'file:///1.jpg', createdAt: new Date(2026, 8, 29, 12).getTime(),
   reason: 'test', visualNovelty: 1, description: {status: 'complete', model: 'test', schemaVersion: 1, describedAt: 1, durationMs: 1,
-    scene: {place: 'office', activity: null, objects: ['computer', 'phone'], people: {count: null, activity: null}}}};
+    scene: {place: 'office', activity: null, objects: ['computer', 'phone'], peopleVisible: null}}};
 
 test('new journals use the selected language for prompts, validation, fallback, overview and saved metadata', async () => {
   const input = {records: [record], day: localDay(record.createdAt), model: 'test', language: 'zh' as 'en' | 'zh',

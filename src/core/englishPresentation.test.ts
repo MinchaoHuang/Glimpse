@@ -14,7 +14,7 @@ test('legacy capture metadata is shown in English without losing the change perc
 
 test('older Chinese journals get an English observation preview without changing saved text or sources', () => {
   const source = {uri: 'file:///image.jpg', requestId: 'r1', createdAt: 1,
-    scene: {place: 'office', objects: ['computer', 'phone'], activity: null, people: {count: null, activity: null}}};
+    scene: {place: 'office', objects: ['computer', 'phone'], activity: null, peopleVisible: null}};
   const original: Journal = {version: 2, day: '2026-09-29', generatedAt: 2, model: 'test',
     overview: '当天整理出 1 段场景记录。', observedFrames: 1, describedFrames: 1, omittedFrames: 0, excludedFrames: 0,
     entries: [{startAt: 1, endAt: 1, summary: '画面记录中可见电脑、手机。', summarySource: 'observations',

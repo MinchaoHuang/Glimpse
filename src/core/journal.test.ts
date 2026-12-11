@@ -7,8 +7,8 @@ const start = new Date(2026, 8, 21, 12, 0).getTime();
 const row = (index: number, objects = ['computer', 'keyboard'], place: string | null = 'office'): KeyframeRecord => ({
   uri: `file:///${index}.jpg`, requestId: `r${index}`, createdAt: start + index * 1000, sessionId: 's1',
   reason: 'test', visualNovelty: 0.5,
-  description: {status: 'complete', model: 'test', schemaVersion: 1, describedAt: start, durationMs: 3,
-    scene: {place, activity: null, objects, people: {count: 0, activity: null}}},
+  description: {status: 'complete', model: 'test', schemaVersion: 2, describedAt: start, durationMs: 3,
+    scene: {place, activity: null, objects, peopleVisible: false}},
 });
 const response = JSON.stringify({summary: 'The images show a computer and keyboard.'});
 const generate = (records: KeyframeRecord[], summarize = async (_prompt: string, _schema: object) => response) =>
@@ -62,9 +62,9 @@ test('returning to the same scene absorbs short caption fragments but retains su
   assert.equal(groupJournalEvents(sustained).length, 3);
 });
 
-test('caption synonyms and a noisy people count do not split the scene', () => {
+test('caption synonyms and a person appearing do not split the scene', () => {
   const different = row(2, ['laptop', 'computer keyboard']);
-  if (different.description?.status === 'complete') different.description.scene.people.count = 12;
+  if (different.description?.status === 'complete') different.description.scene.peopleVisible = true;
   assert.equal(groupJournalEvents([row(0), row(1), different, row(3)]).length, 1);
 });
 

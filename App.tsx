@@ -1,4 +1,4 @@
-import BluetoothSdk, {DeviceModels} from '@mentra/bluetooth-sdk';
+import BluetoothSdk, {DeviceModels, type Device} from '@mentra/bluetooth-sdk';
 import {useMentraBluetooth} from '@mentra/bluetooth-sdk/react';
 import * as DocumentPicker from 'expo-document-picker';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
@@ -51,6 +51,8 @@ function App() {
   const scanInFlight = useRef(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanFeedback, setScanFeedback] = useState('Turn on your glasses, keep them nearby, and scan.');
+  /** The scanned device being connected, so its row can show progress until the connection settles. */
+  const [connectingId, setConnectingId] = useState<string | null>(null);
   const vlmRef = useRef(new LocalVlm());
   const [modelUri, setModelUri] = useState(process.env.EXPO_PUBLIC_VLM_MODEL_URI ?? '');
   const [projectorUri, setProjectorUri] = useState(
@@ -190,6 +192,19 @@ function App() {
       scanInFlight.current = false;
       setScanBusy(false);
     }
+  }
+
+  function connectTo(device: Device) {
+    if (connectingId) return;
+    const name = device.name || 'Mentra Live';
+    setConnectingId(device.id);
+    setScanFeedback(`Connecting to ${name}…`);
+    void mentra.connect(device)
+      .catch((error) => {
+        setScanFeedback(`Could not connect to ${name}. Tap it to try again.`);
+        alert('Connection failed', formatError(error));
+      })
+      .finally(() => setConnectingId(null));
   }
 
   async function chooseModel(kind: 'model' | 'projector') {
@@ -358,19 +373,31 @@ function App() {
                   onPress={() => void scan()}
                 />
                 <Text accessibilityLiveRegion="polite" style={styles.note}>{scanFeedback}</Text>
-                {mentra.scan.devices.map((device) => (
-                  <Pressable
-                    key={device.id}
-                    disabled={dataBusy}
-                    style={styles.deviceRow}
-                    onPress={() => void mentra.connect(device).catch((error) => alert('Connection failed', formatError(error)))}>
-                    <View>
-                      <Text translateText={false} style={styles.deviceName}>{device.name || 'Mentra Live'}</Text>
-                      <Text style={styles.muted}>{device.rssi ? `Signal ${device.rssi} dBm` : 'Tap to connect'}</Text>
-                    </View>
-                    <Text style={styles.chevron}>›</Text>
-                  </Pressable>
-                ))}
+                {mentra.scan.devices.map((device) => {
+                  const connecting = connectingId === device.id;
+                  const blocked = dataBusy || connectingId !== null;
+                  return (
+                    <Pressable
+                      key={device.id}
+                      accessibilityRole="button"
+                      accessibilityState={{busy: connecting, disabled: blocked}}
+                      disabled={blocked}
+                      style={({pressed}) => [
+                        styles.deviceRow,
+                        (pressed || connecting) && styles.deviceRowActive,
+                        blocked && !connecting && styles.disabled,
+                      ]}
+                      onPress={() => connectTo(device)}>
+                      <View style={{flex: 1}}>
+                        <Text translateText={false} style={styles.deviceName}>{device.name || 'Mentra Live'}</Text>
+                        <Text style={connecting ? styles.deviceStatusActive : styles.muted}>
+                          {connecting ? 'Connecting…' : device.rssi ? `Signal ${device.rssi} dBm` : 'Tap to connect'}
+                        </Text>
+                      </View>
+                      {connecting ? <ActivityIndicator color="#2B7B59" /> : <Text style={styles.chevron}>›</Text>}
+                    </Pressable>
+                  );
+                })}
               </>
             ) : (
               <View style={styles.inline}>
@@ -612,7 +639,7 @@ function App() {
                       <Text style={styles.frameReason}>Place: {frame.description.scene.place ?? 'Unknown'}</Text>
                       <Text style={styles.frameReason}>Activity: {frame.description.scene.activity ?? 'Unknown'}</Text>
                       <Text style={styles.frameReason}>Objects: {frame.description.scene.objects.join(', ') || 'Not identified'}</Text>
-                      <Text style={styles.frameReason}>Visible people: {frame.description.scene.people.count ?? 'Unknown'} · {frame.description.scene.people.activity ?? 'Activity unknown'}</Text>
+                      <Text style={styles.frameReason}>People visible: {frame.description.scene.peopleVisible === null ? 'Unknown' : frame.description.scene.peopleVisible ? 'Yes' : 'No'}</Text>
                     </View>
                   ) : <Text style={styles.note}>{frame.description?.status === 'failed' ? `Description failed; retry: ${englishError(frame.description.error)}` : 'Awaiting description. Load a model to continue.'}</Text>}
                   <Text style={styles.muted}>
@@ -817,11 +844,16 @@ const styles = StyleSheet.create({
   deviceRow: {
     alignItems: 'center',
     borderColor: '#E8E5DC',
-    borderTopWidth: 1,
+    borderRadius: 12,
+    borderWidth: 1,
     flexDirection: 'row',
+    gap: 10,
     justifyContent: 'space-between',
-    paddingTop: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
+  deviceRowActive: {backgroundColor: '#E6F2EC', borderColor: '#2B7B59'},
+  deviceStatusActive: {color: '#2B7B59', fontSize: 12, fontWeight: '700', lineHeight: 18},
   deviceName: {color: '#203A2E', fontSize: 15, fontWeight: '600'},
   chevron: {color: '#2B7B59', fontSize: 26},
   inline: {alignItems: 'center', flexDirection: 'row', gap: 9},

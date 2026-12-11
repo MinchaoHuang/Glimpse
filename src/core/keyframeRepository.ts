@@ -1,5 +1,5 @@
 import {SerialQueue} from './serialQueue';
-import {parseSceneRecord, type SceneRecord} from './sceneRecord';
+import {parseStoredScene, type SceneRecord} from './sceneRecord';
 import {validFix, type FrameLocation} from './location';
 import {rebaseToRoot} from './containerPath';
 
@@ -57,10 +57,13 @@ export function createKeyframeRepository(fs: KeyframeFiles, ROOT: string) {
     catch { throw new Error('The keyframe index is corrupted. Writes are stopped; preserve app data for recovery.'); }
     const corrupted = 'The keyframe index or descriptions are corrupted. Writes are stopped; preserve app data for recovery.';
     if (!Array.isArray(value) || !value.every(validRecord)) throw new Error(corrupted);
-    // Paths saved by an earlier iOS install are moved onto this one; the next write stores them.
+    // Paths saved by an earlier iOS install are moved onto this one, and scenes saved by an earlier description version
+    // are read into the current shape; the next write stores both.
     const records = (value as KeyframeRecord[]).map((row) => {
       const uri = rebaseToRoot(row.uri, ROOT);
-      return uri === row.uri ? row : {...row, uri};
+      const description = row.description?.status === 'complete'
+        ? {...row.description, scene: parseStoredScene(row.description.scene)} : row.description;
+      return uri === row.uri && description === row.description ? row : {...row, uri, description};
     });
     if (new Set(records.map((row) => row.uri)).size !== records.length) throw new Error(corrupted);
     return records;
@@ -149,7 +152,7 @@ function validRecord(value: unknown): value is KeyframeRecord {
   const description = row.description;
   if (description.status === 'pending') return true;
   if (description.status === 'failed') return typeof description.error === 'string' && Number.isFinite(description.attemptedAt);
-  if (description.status !== 'complete' || description.schemaVersion !== 1 || typeof description.model !== 'string' ||
+  if (description.status !== 'complete' || ![1, 2].includes(description.schemaVersion) || typeof description.model !== 'string' ||
     !Number.isFinite(description.describedAt) || !Number.isFinite(description.durationMs)) return false;
-  try { parseSceneRecord(JSON.stringify(description.scene)); return true; } catch { return false; }
+  try { parseStoredScene(description.scene); return true; } catch { return false; }
 }
