@@ -31,8 +31,10 @@ node_modules/
 *.p12
 *.mobileprovision
 
-# Documents excluded at the project owner's request (including README.md).
+# Documents excluded at the project owner's request; the two READMEs are tracked.
 *.[pP][dD][fF]
 *.[mM][dD]
 *.markdown
 *.docx
+!/README.md
+!/README.zh-CN.md
